@@ -1,0 +1,55 @@
+name: Update & deploy dashboard
+
+on:
+  # Senin 06:00 UTC = 14:00 WITA, setelah sheet "Order Kabeh" di-update
+  schedule:
+    - cron: '0 6 * * 1'
+  # Tombol "Run workflow" untuk update manual
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Periksa secrets
+        env:
+          SHEET_URL: ${{ secrets.DASHBOARD_SHEET_URL }}
+          SHEET_TOKEN: ${{ secrets.DASHBOARD_SHEET_TOKEN }}
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          missing=""
+          [ -z "$SHEET_URL" ] && missing="$missing DASHBOARD_SHEET_URL"
+          [ -z "$SHEET_TOKEN" ] && missing="$missing DASHBOARD_SHEET_TOKEN"
+          [ -z "$CF_TOKEN" ] && missing="$missing CLOUDFLARE_API_TOKEN"
+          [ -z "$CF_ACCOUNT" ] && missing="$missing CLOUDFLARE_ACCOUNT_ID"
+          if [ -n "$missing" ]; then
+            echo "::error::Secret belum diisi:$missing (lihat README)."
+            exit 1
+          fi
+
+      - name: Ambil data dari spreadsheet
+        env:
+          SHEET_URL: ${{ secrets.DASHBOARD_SHEET_URL }}
+          SHEET_TOKEN: ${{ secrets.DASHBOARD_SHEET_TOKEN }}
+        run: node scripts/build-data.mjs --out site/data.json
+
+      - name: Deploy ke Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npx --yes wrangler@3 pages project create kabeh-dashboard --production-branch=main 2>/dev/null || true
+          npx --yes wrangler@3 pages deploy site --project-name=kabeh-dashboard --branch=main --commit-dirty=true
