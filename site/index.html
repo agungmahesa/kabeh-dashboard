@@ -30,13 +30,29 @@
         <h1>Tim Kabeh.</h1>
         <p class="sub" id="sub">Memuat data…</p>
       </div>
-      <span class="date-chip" id="data-date" hidden></span>
+      <div class="top-actions">
+        <span class="date-chip" id="data-date" hidden></span>
+        <button type="button" class="lock-btn" id="lock" hidden>Kunci</button>
+      </div>
     </header>
 
     <div id="error" class="error" hidden></div>
     <section id="page-overview" class="page" aria-label="Overview"></section>
     <section id="page-analytics" class="page" aria-label="Analytics" hidden></section>
   </main>
+
+  <div class="gate" id="gate" hidden>
+    <form class="gate-card" id="gate-form" autocomplete="on">
+      <div class="logo"><span class="logo-mark" aria-hidden="true"></span>Kabeh</div>
+      <h2>Dashboard tertutup</h2>
+      <p class="sub">Masukkan password tim untuk membuka data.</p>
+      <input type="text" name="username" value="kabeh-dashboard" autocomplete="username" hidden>
+      <input type="password" id="gate-pw" name="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required>
+      <label class="gate-remember"><input type="checkbox" id="gate-remember" checked> Ingat di perangkat ini</label>
+      <p class="gate-err" id="gate-err" role="alert" hidden></p>
+      <button type="submit" id="gate-go">Buka dashboard</button>
+    </form>
+  </div>
 
   <nav class="tabbar" aria-label="Halaman">
     <a href="#overview" data-tab="overview">

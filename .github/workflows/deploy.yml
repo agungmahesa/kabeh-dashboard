@@ -9,12 +9,17 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
 concurrency:
-  group: deploy
+  group: pages
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,14 +32,12 @@ jobs:
         env:
           SHEET_URL: ${{ secrets.DASHBOARD_SHEET_URL }}
           SHEET_TOKEN: ${{ secrets.DASHBOARD_SHEET_TOKEN }}
-          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}
         run: |
           missing=""
           [ -z "$SHEET_URL" ] && missing="$missing DASHBOARD_SHEET_URL"
           [ -z "$SHEET_TOKEN" ] && missing="$missing DASHBOARD_SHEET_TOKEN"
-          [ -z "$CF_TOKEN" ] && missing="$missing CLOUDFLARE_API_TOKEN"
-          [ -z "$CF_ACCOUNT" ] && missing="$missing CLOUDFLARE_ACCOUNT_ID"
+          [ -z "$PASSWORD" ] && missing="$missing DASHBOARD_PASSWORD"
           if [ -n "$missing" ]; then
             echo "::error::Secret belum diisi:$missing (lihat README)."
             exit 1
@@ -44,12 +47,31 @@ jobs:
         env:
           SHEET_URL: ${{ secrets.DASHBOARD_SHEET_URL }}
           SHEET_TOKEN: ${{ secrets.DASHBOARD_SHEET_TOKEN }}
-        run: node scripts/build-data.mjs --out site/data.json
+        run: node scripts/build-data.mjs --out .build/data.json
 
-      - name: Deploy ke Cloudflare Pages
+      - name: Siapkan situs (data hanya dalam bentuk terenkripsi)
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DASHBOARD_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}
         run: |
-          npx --yes wrangler@3 pages project create kabeh-dashboard --production-branch=main 2>/dev/null || true
-          npx --yes wrangler@3 pages deploy site --project-name=kabeh-dashboard --branch=main --commit-dirty=true
+          mkdir -p dist
+          cp -r site/. dist/
+          rm -f dist/data.json dist/data.enc.json dist/_headers
+          node scripts/encrypt-data.mjs --in .build/data.json --out dist/data.enc.json
+          touch dist/.nojekyll
+          if [ -e dist/data.json ]; then echo "::error::data tanpa enkripsi ikut ter-deploy"; exit 1; fi
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

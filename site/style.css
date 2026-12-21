@@ -257,6 +257,38 @@ td.bad { color: var(--bad); }
   .selects select { font-size: 14px; }
 }
 
+.top-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.lock-btn { border: 0; background: transparent; color: var(--muted); font-size: 12px; padding: 4px 6px; cursor: pointer; text-decoration: underline; touch-action: manipulation; }
+
+.gate {
+  position: fixed; inset: 0; z-index: 50;
+  display: grid; place-items: center; padding: 20px;
+  background: var(--bg);
+}
+.gate-card {
+  width: min(380px, 100%);
+  background: var(--g-green);
+  border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: var(--shadow); padding: 26px 22px;
+  display: grid; gap: 12px;
+}
+.gate-card .logo { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 18px; }
+.gate-card .logo-mark { width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #bfe5c8, #3f9b5a); }
+.gate-card h2 { margin: 6px 0 0; font-size: 26px; font-weight: 600; letter-spacing: -0.02em; }
+.gate-card .sub { margin: 0; }
+.gate-card input[type="password"] {
+  width: 100%; padding: 13px 14px; font-size: 16px; /* 16px: iOS tidak zoom */
+  border: 1px solid var(--line); border-radius: 12px; background: #fff;
+}
+.gate-card input[type="password"]:focus-visible, .gate-card button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.gate-remember { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.gate-err { margin: 0; color: var(--bad); font-size: 13px; }
+.gate-card button {
+  border: 0; border-radius: 999px; background: var(--fg); color: #fff;
+  padding: 13px 16px; font-size: 15px; font-weight: 500; cursor: pointer; touch-action: manipulation;
+}
+.gate-card button:disabled { opacity: 0.6; cursor: progress; }
+
 .section-title { margin: 26px 2px 10px; font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
 .note { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
 details.def { margin-top: 18px; font-size: 13px; color: var(--muted); }

@@ -10,47 +10,45 @@ Situs statis tanpa build tool: `site/index.html`, `site/app.js`, `site/style.css
 ## Alur data (mingguan, hemat query)
 
 ```
-Google Sheet "Order Kabeh"  ──(Apps Script, butuh token)──▶  GitHub Actions (Senin 14:00 WITA)
-        ──▶ scripts/build-data.mjs ──▶ site/data.json ──▶ Cloudflare Pages (di balik Cloudflare Access)
+Google Sheet "Order Kabeh" ──(Apps Script, butuh token)──▶ GitHub Actions (Senin 14:00 WITA)
+   ──▶ build-data.mjs (ringkas) ──▶ encrypt-data.mjs (AES-256-GCM, password) ──▶ GitHub Pages
 ```
 
 - Sheet dibaca **sekali per minggu** oleh GitHub Actions, bukan setiap dashboard dibuka.
-- `data.json` (ringkasan ±1,7 MB, ±300 KB terkompresi) **tidak pernah masuk git**; ia dibuat saat deploy.
+- Data ringkasan **tidak pernah masuk git** dan **tidak pernah dipublikasikan dalam bentuk mentah**: yang ter-deploy hanya `data.enc.json` (±430 KB), terenkripsi.
+- Dashboard meminta password, lalu mendekripsi data di browser (WebCrypto). Tanpa password, yang terlihat hanya kotak login.
 - Update di luar jadwal: tab **Actions → Update & deploy dashboard → Run workflow**.
+
+### Catatan keamanan
+- GitHub Pages di paket gratis bisa dibuka siapa saja yang tahu link-nya. Karena itu datanya yang dienkripsi, bukan halamannya.
+- File terenkripsi bersifat publik, jadi password yang lemah bisa ditebak secara offline. Pakai **frasa panjang** (minimal 4 kata acak, ≥ 16 karakter), jangan dipakai di tempat lain.
+- Password dipakai bersama satu tim. Untuk mencabut akses seseorang, ganti password (secret `DASHBOARD_PASSWORD`) lalu jalankan workflow; semua orang perlu memasukkan password baru.
+- Kode dashboard (tanpa data) ikut terlihat bila repo dibuat publik. Itu tidak mengandung data order, token, maupun URL spreadsheet (semuanya di GitHub secrets).
 
 ## Setup sekali
 
 ### 1. Endpoint spreadsheet (Apps Script)
 1. Buka spreadsheet → **Extensions → Apps Script**, tempel isi `scripts/apps-script.gs`, simpan.
-2. **Project Settings → Script properties**: tambah `TOKEN` berisi string acak panjang (mis. hasil `openssl rand -hex 32`).
+2. **Project Settings → Script properties**: tambah `TOKEN` berisi string acak panjang (`openssl rand -hex 32`).
 3. **Deploy → New deployment → Web app**: *Execute as* **Me**, *Who has access* **Anyone**. Salin URL-nya.
    Tanpa token yang benar endpoint hanya menjawab `unauthorized`.
 
-### 2. Cloudflare Pages + Access (supaya tidak bisa diakses umum)
-1. Buat akun Cloudflare (gratis). Catat **Account ID** (dashboard → kanan bawah halaman Workers & Pages).
-2. Buat **API token**: *My Profile → API Tokens → Create Token → Custom*, izin **Account · Cloudflare Pages · Edit**.
-3. Setelah deploy pertama, buka **Zero Trust → Access → Applications → Add → Self-hosted**:
-   - Domain: `kabeh-dashboard.pages.dev` (dan custom domain bila ada, mis. `dashboard.kabeh.id`).
-   - Policy: *Allow* untuk email tim (mis. `Emails ending in @kabeh.id`, atau daftar email).
-   - Login memakai kode OTP ke email; gratis sampai 50 pengguna.
-4. Di **Workers & Pages → kabeh-dashboard → Settings**, aktifkan juga *Access policy* untuk preview deployments.
-
-### 3. GitHub secrets
-Repo → **Settings → Secrets and variables → Actions**:
+### 2. GitHub secrets
+Repo → **Settings → Secrets and variables → Actions → tab Secrets**:
 
 | Secret | Isi |
 | --- | --- |
 | `DASHBOARD_SHEET_URL` | URL web app Apps Script |
 | `DASHBOARD_SHEET_TOKEN` | `TOKEN` yang sama dengan di Apps Script |
-| `CLOUDFLARE_API_TOKEN` | API token Cloudflare |
-| `CLOUDFLARE_ACCOUNT_ID` | Account ID Cloudflare |
+| `DASHBOARD_PASSWORD` | password dashboard untuk tim (≥ 12 karakter, disarankan frasa panjang) |
 
-Lalu jalankan workflow sekali dari tab Actions.
+### 3. GitHub Pages
+**Settings → Pages → Build and deployment → Source: GitHub Actions**. Lalu jalankan workflow sekali dari tab Actions.
 
 ## Lokal
 
 ```bash
-node scripts/build-data.mjs --csv "path/Data Order Kabeh All Brand - Order Kabeh.csv"
+node scripts/build-data.mjs --csv "path/Data Order Kabeh All Brand - Order Kabeh.csv" --out site/data.json
 python3 -m http.server 8787 --directory site
 ```
 

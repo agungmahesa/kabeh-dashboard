@@ -655,12 +655,79 @@ let rt;
 window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(runDraws, 150); });
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
 
+/* ================= data terenkripsi ================= */
+const PW_KEY = 'kabeh-dashboard-pw';
+const b64 = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
+
+async function decryptEnvelope(env, password) {
+  const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt: b64(env.salt), iterations: env.iter, hash: 'SHA-256' },
+    km, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const gz = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(env.iv) }, key, b64(env.ct)); // gagal bila password salah
+  const text = await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  return JSON.parse(text);
+}
+
+function askPassword(message) {
+  const gate = $('#gate');
+  const form = $('#gate-form');
+  const input = $('#gate-pw');
+  const err = $('#gate-err');
+  const go = $('#gate-go');
+  gate.hidden = false;
+  err.hidden = !message;
+  err.textContent = message || '';
+  go.disabled = false;
+  go.textContent = 'Buka dashboard';
+  input.value = '';
+  input.focus();
+  return new Promise((resolve) => {
+    form.onsubmit = (ev) => {
+      ev.preventDefault();
+      go.disabled = true;
+      go.textContent = 'Membuka…';
+      resolve({ password: input.value, remember: $('#gate-remember').checked });
+    };
+  });
+}
+
+async function loadData() {
+  let res = await fetch('data.enc.json', { cache: 'no-cache' });
+  if (res.status === 404) {
+    // pengembangan lokal: data tanpa enkripsi
+    res = await fetch('data.json', { cache: 'no-cache' });
+    if (!res.ok) throw new Error('data belum tersedia (HTTP ' + res.status + ')');
+    return res.json();
+  }
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const env = await res.json();
+  if (!(crypto && crypto.subtle)) throw new Error('browser ini tidak mendukung dekripsi (perlu HTTPS)');
+  let pw = localStorage.getItem(PW_KEY);
+  let message = '';
+  for (;;) {
+    let remember = true;
+    if (!pw) ({ password: pw, remember } = await askPassword(message));
+    try {
+      const data = await decryptEnvelope(env, pw);
+      if (remember) localStorage.setItem(PW_KEY, pw);
+      $('#gate').hidden = true;
+      $('#lock').hidden = false;
+      return data;
+    } catch (e) {
+      localStorage.removeItem(PW_KEY);
+      pw = null;
+      message = 'Password salah. Coba lagi.';
+    }
+  }
+}
+
+$('#lock').addEventListener('click', () => { localStorage.removeItem(PW_KEY); location.reload(); });
+
 async function init() {
   $('#page-overview').replaceChildren(h('div', { class: 'grid' }, h('div', { class: 'skel wide' }), h('div', { class: 'skel' }), h('div', { class: 'skel' }), h('div', { class: 'skel' }), h('div', { class: 'skel' })));
   try {
-    const res = await fetch('data.json', { cache: 'no-cache' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    DATA = decode(await res.json());
+    DATA = decode(await loadData());
   } catch (e) {
     $('#page-overview').replaceChildren();
     const err = $('#error');
